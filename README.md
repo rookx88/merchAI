@@ -1,36 +1,90 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Advanced Smart Merchandiser Demo
 
-## Getting Started
+Offline retail decision engine to recommend:
+- what SKUs to pull from backroom
+- where to place them on floor zones
+- why each recommendation was made
+- projected outcomes across strategy scenarios
 
-First, run the development server:
+## Tech Stack
+
+- Next.js (App Router) + TypeScript
+- Prisma + SQLite
+- Tailwind CSS
+
+## Quick Start
 
 ```bash
+npm install
+npm run seed
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Demo Data
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`npm run seed` loads:
+- 5 floor zones and zone merchandising rules
+- 36 SKUs across 6 categories
+- inventory position, velocity (7d/28d), margin, markdown risk
+- 3 scoring presets: `Balanced`, `Profit Max`, `Brand Max`
 
-## Learn More
+## Required Screens
 
-To learn more about Next.js, take a look at the following resources:
+- `Store Overview` at `/`
+- `Backroom → Pull Recommendations` at `/pull-recommendations`
+- `Placement Plan` at `/placement-plan`
+- `Scenario Simulator` at `/scenarios`
+- `Recommendation Details` at `/recommendation/[id]`
+- `Execution Feedback` at `/feedback`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## API Endpoints
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `POST /api/v1/ingest`
+- `POST /api/v1/recommendations/compute`
+- `GET /api/v1/recommendations/[runId]/export`
+- `POST /api/v1/recommendations/[runId]/submit-review`
+- `POST /api/v1/recommendations/[runId]/approve`
+- `POST /api/v1/recommendations/[runId]/publish`
+- `POST /api/v1/recommendations/replan`
+- `POST /api/v1/scenarios/simulate`
+- `POST /api/v1/feedback/execution`
+- `GET/POST /api/v1/alerts`
+- `PATCH /api/v1/alerts/[id]/resolve`
+- `POST /api/v1/plan/validate-edits`
+- `POST /api/v1/summary/generate`
+- `POST /api/v1/backtesting/compare`
+- `POST /api/v1/vision/estimate-space` (future visual recognition hook stub)
 
-## Deploy on Vercel
+All route handlers support mock RBAC via request headers:
+- `x-user-role: Associate|Manager|Admin`
+- `x-user-id: <optional existing user id>`
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## MerchScore + Optimization
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- MerchScore combines:
+  - sell-through probability
+  - profitability (margin/contribution with markdown penalty)
+  - brand alignment (campaign + standards)
+  - inventory pressure
+- Placement uses greedy constrained allocation with:
+  - zone capacity checks
+  - category/price/campaign eligibility
+  - variety seeding
+  - cannibalization and saturation penalties
+- Scenario simulator reruns optimization for `Balanced`, `Profit Max`, `Brand Max` and projects 7-day KPIs.
+
+## Useful Commands
+
+```bash
+npm run db:push
+npm run db:seed
+npm run test:engine
+npm run lint
+```
+
+## Notes
+
+- This is a deterministic demo engine designed for offline execution.
+- Feedback captured in `ExecutionFeedback` is stored for future model calibration workflows.

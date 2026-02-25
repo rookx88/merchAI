@@ -1,0 +1,218 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum RunStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  ERROR
+}
+
+model Zone {
+  id              String               @id
+  name            String               @unique
+  capacityFacings Int
+  priorityRank    Int
+  zoneType        String
+  rules           ZoneRule[]
+  recommendations RecommendationItem[]
+}
+
+model ZoneRule {
+  id                    String @id @default(cuid())
+  zoneId                String
+  eligibleCategories    Json
+  minPrice              Float
+  maxPrice              Float
+  requiredCampaignTags  Json
+  campaignPriorityWeight Float
+  minDistinctSkus       Int
+  maxSameBrandAdjacent  Int
+  zone                  Zone   @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@index([zoneId])
+}
+
+model Sku {
+  id                        String               @id @default(cuid())
+  skuCode                   String               @unique
+  name                      String
+  brand                     String
+  category                  String
+  subCategory               String
+  price                     Float
+  unitCost                  Float
+  grossMarginPct            Float
+  contributionMarginPerUnit Float
+  markdownRisk              Float
+  widthCm                   Float
+  heightCm                  Float
+  depthCm                   Float
+  campaignTags              Json
+  storyGroup                String
+  inventoryPosition         InventoryPosition?
+  salesMetric               SalesMetric?
+  recommendations           RecommendationItem[]
+  feedback                  ExecutionFeedback[]
+
+  @@index([category])
+  @@index([brand])
+}
+
+model InventoryPosition {
+  id           String   @id @default(cuid())
+  skuId        String   @unique
+  backroomUnits Int
+  floorUnits   Int
+  onOrderUnits Int
+  lastCountedAt DateTime
+  sku          Sku      @relation(fields: [skuId], references: [id], onDelete: Cascade)
+}
+
+model SalesMetric {
+  id           String  @id @default(cuid())
+  skuId        String  @unique
+  velocity7d   Float
+  velocity28d  Float
+  trendRatio   Float
+  weeksOfSupply Float
+  sku          Sku     @relation(fields: [skuId], references: [id], onDelete: Cascade)
+}
+
+model WeightPreset {
+  id                 String @id @default(cuid())
+  presetName         String @unique
+  wSellthrough       Float
+  wProfit            Float
+  wBrand             Float
+  wInventoryPressure Float
+}
+
+model RecommendationRun {
+  id                    String               @id @default(cuid())
+  storeId               String
+  presetName            String
+  penaltyPreset         String               @default("balanced")
+  objectiveScore        Float
+  constraintsViolations Int
+  status                RunStatus            @default(DRAFT)
+  inputHash             String
+  algorithmVersion      String               @default("1.0.0")
+  overallConfidence     Float                @default(0)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  items                 RecommendationItem[]
+  feedback              ExecutionFeedback[]
+  approvals             Approval[]
+  alerts                Alert[]
+
+  @@index([createdAt])
+  @@index([status])
+  @@index([inputHash])
+}
+
+model RecommendationItem {
+  id               String            @id @default(cuid())
+  runId            String
+  skuId            String
+  zoneId           String
+  recommendedFacings Int
+  pullUnits        Int
+  merchScore       Float
+  zoneUtilityScore Float
+  confidenceScore  Float             @default(0)
+  penaltyBreakdown Json?
+  reasonCodes      Json
+  explainabilityJson Json
+  run              RecommendationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  sku              Sku               @relation(fields: [skuId], references: [id], onDelete: Cascade)
+  zone             Zone              @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@index([runId, skuId])
+  @@index([zoneId])
+}
+
+model ExecutionFeedback {
+  id                String            @id @default(cuid())
+  runId             String
+  skuId             String
+  zoneId            String
+  executed          Boolean
+  notExecutedReason String?
+  outcome2472h      String?
+  notes             String?
+  createdAt         DateTime          @default(now())
+  run               RecommendationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  sku               Sku               @relation(fields: [skuId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+}
+
+model VisionSpaceStub {
+  requestId            String   @id
+  imageRef             String
+  zoneGuess            String
+  estimatedOpenFacings Int
+  confidence           Float
+  createdAt            DateTime @default(now())
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  role      String
+  createdAt DateTime @default(now())
+  approvals Approval[]
+}
+
+model Approval {
+  id         String         @id @default(cuid())
+  runId      String
+  approverId String
+  status     ApprovalStatus @default(PENDING)
+  comments   String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  run        RecommendationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  approver   User              @relation(fields: [approverId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@index([approverId])
+}
+
+model Alert {
+  id         String        @id @default(cuid())
+  type       String
+  severity   AlertSeverity @default(INFO)
+  message    String
+  runId      String?
+  resolved   Boolean       @default(false)
+  createdAt  DateTime      @default(now())
+  resolvedAt DateTime?
+  run        RecommendationRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@index([runId])
+  @@index([resolved])
+}
