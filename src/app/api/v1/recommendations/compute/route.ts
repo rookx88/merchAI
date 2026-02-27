@@ -8,6 +8,7 @@ const computeSchema = z.object({
   storeId: z.string().default("STORE-001"),
   preset: z.enum(["Balanced", "Profit Max", "Brand Max"]).default("Balanced"),
   penaltyPreset: z.enum(["balanced", "variety_favoring", "campaign_favoring"]).optional(),
+  storeStatus: z.enum(["GREEN", "YELLOW", "RED"]).optional(),
   targetDaysCover: z.number().min(1).max(14).default(7),
   constraints: z
     .object({
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
       storeId: body.storeId,
       preset: body.preset,
       penaltyPreset: body.penaltyPreset,
+      storeStatus: body.storeStatus,
       targetDaysCover: body.targetDaysCover,
       enforceVariety: body.constraints?.enforceVariety,
       enforceCannibalization: body.constraints?.enforceCannibalization,
@@ -71,6 +73,7 @@ export async function POST(request: Request) {
       pullList,
       placementPlan,
       safety: { violations: 0, blockedCandidates: result.blockedCandidates },
+      staffing: result.staffing,
     });
   } catch (error) {
     return NextResponse.json(

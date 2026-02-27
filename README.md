@@ -22,6 +22,42 @@ npm run dev
 
 Open `http://localhost:3000`.
 
+## Decision-Ops Integration (Full Cutover)
+
+`merchAI` now uses `decision-ops` (`retail-intel`) as the primary compute/simulate engine over HTTP.
+
+- Decision engine API source: `decision-ops/api/prioritize-floor`
+- Workflow, approvals, alerts, replan UI, and persistence remain in `merchAI`
+- Local optimizer paths are deprecated for compute/simulate requests
+
+### Run both services locally
+
+From repo root:
+
+```bash
+npm install
+npm --prefix decision-ops install
+npm run seed
+npm run dev:all
+```
+
+Or run them separately:
+
+```bash
+# Terminal 1
+npm run dev:decision-ops
+
+# Terminal 2
+npm run dev
+```
+
+### Integration config
+
+Copy `env.decision-ops.example` values into your local env setup:
+
+- `DECISION_OPS_BASE_URL` (default `http://localhost:4000`)
+- `DECISION_OPS_TIMEOUT_MS` (default `15000`)
+
 ## Demo Data
 
 `npm run seed` loads:
@@ -35,6 +71,7 @@ Open `http://localhost:3000`.
 - `Store Overview` at `/`
 - `Backroom → Pull Recommendations` at `/pull-recommendations`
 - `Placement Plan` at `/placement-plan`
+- `Staffing Timeline` at `/staffing`
 - `Scenario Simulator` at `/scenarios`
 - `Recommendation Details` at `/recommendation/[id]`
 - `Execution Feedback` at `/feedback`
@@ -48,6 +85,7 @@ Open `http://localhost:3000`.
 - `POST /api/v1/recommendations/[runId]/approve`
 - `POST /api/v1/recommendations/[runId]/publish`
 - `POST /api/v1/recommendations/replan`
+- `GET /api/v1/staffing/[runId]`
 - `POST /api/v1/scenarios/simulate`
 - `POST /api/v1/feedback/execution`
 - `GET/POST /api/v1/alerts`
@@ -56,6 +94,12 @@ Open `http://localhost:3000`.
 - `POST /api/v1/summary/generate`
 - `POST /api/v1/backtesting/compare`
 - `POST /api/v1/vision/estimate-space` (future visual recognition hook stub)
+
+Compute preset mapping to decision-ops modes:
+
+- `Balanced` -> `balanced`
+- `Profit Max` -> `margin`
+- `Brand Max` -> `availability`
 
 All route handlers support mock RBAC via request headers:
 - `x-user-role: Associate|Manager|Admin`
@@ -88,3 +132,4 @@ npm run lint
 
 - This is a deterministic demo engine designed for offline execution.
 - Feedback captured in `ExecutionFeedback` is stored for future model calibration workflows.
+- If `decision-ops` is unreachable, compute/simulate endpoints return an integration error with endpoint details.

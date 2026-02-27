@@ -4,7 +4,14 @@ import { checkHardConstraints } from "@/lib/engine/constraints";
 import { optimizePlacement } from "@/lib/engine/optimizer";
 import { canTransitionRunStatus, summarizeFeedbackSignals } from "@/lib/engine/service";
 import { enforceRole } from "@/lib/auth/rbac";
+import {
+  buildDecisionOpsStoreInput,
+  callDecisionOpsPrioritize,
+  mapDecisionOpsToCandidates,
+  mapPresetToDecisionOpsMode,
+} from "@/lib/engine/decisionOpsAdapter";
 import type { EngineSku, EngineZone } from "@/lib/engine/types";
+import decisionOpsFixture from "@/lib/engine/__tests__/fixtures/decisionOpsEnvelope.json";
 
 const sku: EngineSku = {
   id: "sku1",
@@ -130,6 +137,63 @@ test("rbac rejects manager-only route for associate", () => {
   assert.equal(result.ok, false);
   if (!result.ok) {
     assert.equal(result.status, 403);
+  }
+});
+
+test("preset to decision-ops mode mapping is deterministic", () => {
+  assert.equal(mapPresetToDecisionOpsMode("Balanced"), "balanced");
+  assert.equal(mapPresetToDecisionOpsMode("Profit Max"), "margin");
+  assert.equal(mapPresetToDecisionOpsMode("Brand Max"), "availability");
+});
+
+test("adapter builds decision-ops store input", () => {
+  const payload = buildDecisionOpsStoreInput("STORE-001", [sku]);
+  assert.equal(payload.store_id, "STORE-001");
+  assert.equal(payload.skus.length, 1);
+  assert.equal(payload.skus[0].sku, "SNK-001");
+  assert.ok(payload.skus[0].sell_through_rate >= 0);
+  assert.ok(payload.skus[0].sell_through_rate <= 1);
+});
+
+test("adapter maps decision-ops envelope to scored candidates", () => {
+  const mapped = mapDecisionOpsToCandidates({
+    data: decisionOpsFixture.data as Parameters<typeof mapDecisionOpsToCandidates>[0]["data"],
+    skus: [
+      sku,
+      {
+        ...sku,
+        id: "sku2",
+        skuCode: "SNK-002",
+      },
+    ],
+    zones: [zone],
+    targetDaysCover: 7,
+  });
+  assert.equal(mapped.items.length, 2);
+  assert.ok(mapped.blockedCandidates >= 0);
+  assert.ok(mapped.objectiveScore > 0);
+  assert.ok(mapped.overallConfidence > 0);
+});
+
+test("decision-ops adapter surfaces endpoint errors", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new Error("connect ECONNREFUSED");
+  }) as typeof fetch;
+  try {
+    await assert.rejects(
+      () =>
+        callDecisionOpsPrioritize({
+          store: buildDecisionOpsStoreInput("STORE-001", [sku]),
+          mode: "balanced",
+          laborLimit: 200,
+          capacityLimit: 200,
+          timeoutMs: 50,
+        }),
+      /Unable to reach decision-ops/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
 

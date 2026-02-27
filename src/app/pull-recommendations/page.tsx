@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PullListTable } from "@/components/PullListTable";
 import { PickPathView } from "@/components/PickPathView";
+import { StaffingPanel } from "@/components/StaffingPanel";
 import { WorkflowActionPanel } from "@/components/WorkflowActionPanel";
 import { Nav } from "@/components/Nav";
 import { computeRecommendations } from "@/lib/engine/service";
@@ -11,6 +12,7 @@ export default async function PullRecommendationsPage() {
   const result = await computeRecommendations({
     storeId: "STORE-001",
     preset: "Balanced",
+    storeStatus: "YELLOW",
     targetDaysCover: 7,
     enforceVariety: true,
     enforceCannibalization: true,
@@ -49,6 +51,11 @@ export default async function PullRecommendationsPage() {
         </div>
       </div>
       <PullListTable items={items} />
+      {result.staffing ? (
+        <div className="mt-4">
+          <StaffingPanel staffing={result.staffing} />
+        </div>
+      ) : null}
       <div className="mt-4">
         <WorkflowActionPanel runId={result.runId} initialStatus={result.status} />
       </div>
@@ -58,6 +65,12 @@ export default async function PullRecommendationsPage() {
           className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900"
         >
           View Placement Plan
+        </Link>
+        <Link
+          href="/staffing"
+          className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+        >
+          View Staffing Timeline
         </Link>
         <a
           href={`/api/v1/recommendations/${result.runId}/export`}

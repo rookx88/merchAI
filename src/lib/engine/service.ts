@@ -1,7 +1,12 @@
 import { prisma } from "@/lib/prisma";
-import { optimizePlacement } from "@/lib/engine/optimizer";
-import { collectBlockedCandidates } from "@/lib/engine/safetyChecks";
 import { simulateScenario } from "@/lib/engine/simulator";
+import {
+  buildDecisionOpsStoreInput,
+  callDecisionOpsPrioritize,
+  mapDecisionOpsToCandidates,
+  mapPresetToDecisionOpsMode,
+} from "@/lib/engine/decisionOpsAdapter";
+import { allocateStaffingForRun } from "@/lib/engine/staffingAgent";
 import type { EngineSku, EngineZone } from "@/lib/engine/types";
 import { createHash } from "node:crypto";
 import type { WeightPresetName } from "@/types/domain";
@@ -93,6 +98,17 @@ async function getEngineInputs(): Promise<{ skus: EngineSku[]; zones: EngineZone
   return { skus, zones };
 }
 
+function deriveDecisionOpsLimits(skus: EngineSku[], zones: EngineZone[], targetDaysCover: number) {
+  const baseLabor = Math.max(180, Math.round(skus.length * 6));
+  const baseCapacity = Math.max(
+    100,
+    Math.round(
+      zones.reduce((sum, zone) => sum + zone.capacityFacings, 0) * Math.max(1, Math.min(7, targetDaysCover)),
+    ),
+  );
+  return { laborLimit: baseLabor, capacityLimit: baseCapacity };
+}
+
 function stableInputHash(params: {
   storeId: string;
   preset: WeightPresetName;
@@ -165,16 +181,25 @@ export async function computeRecommendations(params: {
   targetDaysCover: number;
   enforceVariety?: boolean;
   enforceCannibalization?: boolean;
+  storeStatus?: "GREEN" | "YELLOW" | "RED";
+  allocateStaffing?: boolean;
 }) {
   const { skus, zones } = await getEngineInputs();
-  const optimization = optimizePlacement(skus, zones, {
-    preset: params.preset,
+  const mode = mapPresetToDecisionOpsMode(params.preset);
+  const limits = deriveDecisionOpsLimits(skus, zones, params.targetDaysCover);
+  const prioritized = await callDecisionOpsPrioritize({
+    store: buildDecisionOpsStoreInput(params.storeId, skus),
+    mode,
+    laborLimit: limits.laborLimit,
+    capacityLimit: limits.capacityLimit,
+  });
+  const optimization = mapDecisionOpsToCandidates({
+    data: prioritized,
+    skus,
+    zones,
     targetDaysCover: params.targetDaysCover,
-    enforceVariety: params.enforceVariety ?? true,
-    enforceCannibalization: params.enforceCannibalization ?? true,
   });
 
-  const blocked = collectBlockedCandidates(skus, zones);
   const inputHash = stableInputHash({
     storeId: params.storeId,
     preset: params.preset,
@@ -183,15 +208,7 @@ export async function computeRecommendations(params: {
     skus,
     zones,
   });
-  const overallConfidence =
-    optimization.items.length === 0
-      ? 0
-      : Number(
-          (
-            optimization.items.reduce((sum, item) => sum + (item.confidenceScore ?? 0), 0) /
-            optimization.items.length
-          ).toFixed(4),
-        );
+  const overallConfidence = optimization.overallConfidence;
 
   const run = await prisma.recommendationRun.create({
     data: {
@@ -202,7 +219,7 @@ export async function computeRecommendations(params: {
       constraintsViolations: 0,
       status: "DRAFT",
       inputHash,
-      algorithmVersion: "1.1.0",
+      algorithmVersion: `decision-ops-${prioritized.mode}-v1`,
       overallConfidence,
     },
   });
@@ -227,10 +244,18 @@ export async function computeRecommendations(params: {
 
   await createComputeAlerts({
     runId: run.id,
-    blockedCandidates: blocked.length + optimization.blockedCandidates,
+    blockedCandidates: optimization.blockedCandidates,
     overallConfidence,
     status: "DRAFT",
   });
+
+  const staffing =
+    params.allocateStaffing === false
+      ? null
+      : await allocateStaffingForRun({
+          runId: run.id,
+          storeStatus: params.storeStatus ?? "YELLOW",
+        });
 
   return {
     runId: run.id,
@@ -238,7 +263,8 @@ export async function computeRecommendations(params: {
     overallConfidence,
     objectiveScore: optimization.objectiveScore,
     items: optimization.items,
-    blockedCandidates: blocked.length + optimization.blockedCandidates,
+    blockedCandidates: optimization.blockedCandidates,
+    staffing,
   };
 }
 
@@ -270,6 +296,7 @@ export async function simulateScenarios(params: {
       targetDaysCover: params.horizonDays,
       enforceVariety: true,
       enforceCannibalization: true,
+      allocateStaffing: false,
     });
     scenarioResults.push(simulateScenario(scenario, result.items, skuMap, params.horizonDays));
   }
@@ -361,24 +388,46 @@ export async function replanFromFeedback(params: {
   const adjustedSkus = skus.map((sku) =>
     missingSkuIds.has(sku.id) ? { ...sku, backroomUnits: Math.max(0, sku.backroomUnits - 6) } : sku,
   );
+  const mode = mapPresetToDecisionOpsMode(params.preset);
+  const limits = deriveDecisionOpsLimits(adjustedSkus, adjustedZones, params.targetDaysCover);
+  const baseStore = buildDecisionOpsStoreInput(params.storeId, adjustedSkus);
 
-  const altA = optimizePlacement(adjustedSkus, adjustedZones, {
-    preset: params.preset,
-    targetDaysCover: params.targetDaysCover,
-    enforceVariety: true,
-    enforceCannibalization: true,
+  const altAResponse = await callDecisionOpsPrioritize({
+    store: baseStore,
+    mode,
+    laborLimit: limits.laborLimit,
+    capacityLimit: limits.capacityLimit,
   });
-  const altB = optimizePlacement(adjustedSkus, adjustedZones, {
-    preset: params.preset,
-    targetDaysCover: params.targetDaysCover,
-    enforceVariety: true,
-    enforceCannibalization: false,
+  const altBResponse = await callDecisionOpsPrioritize({
+    store: baseStore,
+    mode: "labor",
+    laborLimit: Math.max(60, Math.round(limits.laborLimit * 0.85)),
+    capacityLimit: limits.capacityLimit,
   });
-  const altC = optimizePlacement(adjustedSkus, adjustedZones, {
-    preset: params.preset,
+  const altCResponse = await callDecisionOpsPrioritize({
+    store: baseStore,
+    mode: "availability",
+    laborLimit: limits.laborLimit,
+    capacityLimit: Math.max(40, Math.round(limits.capacityLimit * 0.8)),
+  });
+
+  const altA = mapDecisionOpsToCandidates({
+    data: altAResponse,
+    skus: adjustedSkus,
+    zones: adjustedZones,
+    targetDaysCover: params.targetDaysCover,
+  });
+  const altB = mapDecisionOpsToCandidates({
+    data: altBResponse,
+    skus: adjustedSkus,
+    zones: adjustedZones,
+    targetDaysCover: params.targetDaysCover,
+  });
+  const altC = mapDecisionOpsToCandidates({
+    data: altCResponse,
+    skus: adjustedSkus,
+    zones: adjustedZones,
     targetDaysCover: Math.max(4, params.targetDaysCover - 2),
-    enforceVariety: true,
-    enforceCannibalization: true,
   });
 
   const variants = [

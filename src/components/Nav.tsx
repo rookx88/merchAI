@@ -7,6 +7,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 const links = [
   { href: "/", label: "Store Overview" },
   { href: "/pull-recommendations", label: "Pull Recommendations" },
+  { href: "/staffing", label: "Staffing Timeline" },
   { href: "/placement-plan", label: "Placement Plan" },
   { href: "/scenarios", label: "Scenario Simulator" },
   { href: "/feedback", label: "Execution Feedback" },

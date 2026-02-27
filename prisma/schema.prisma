@@ -29,6 +29,12 @@ enum AlertSeverity {
   ERROR
 }
 
+enum StoreStatus {
+  GREEN
+  YELLOW
+  RED
+}
+
 model Zone {
   id              String               @id
   name            String               @unique
@@ -123,6 +129,7 @@ model RecommendationRun {
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
   items                 RecommendationItem[]
+  staffingPlan          StaffingPlan?
   feedback              ExecutionFeedback[]
   approvals             Approval[]
   alerts                Alert[]
@@ -130,6 +137,96 @@ model RecommendationRun {
   @@index([createdAt])
   @@index([status])
   @@index([inputHash])
+}
+
+model LaborAssociate {
+  id            String               @id @default(cuid())
+  associateCode String               @unique
+  name          String
+  role          String
+  workcenter    String
+  skillLevel    String
+  shifts        LaborShift[]
+  assignments   StaffingAssignment[]
+}
+
+model LaborShift {
+  id             String         @id @default(cuid())
+  associateId    String
+  shiftDate      DateTime
+  startMinute    Int
+  endMinute      Int
+  breakMinutes   Int            @default(30)
+  workcenter     String
+  isNewTalent    Boolean        @default(false)
+  associate      LaborAssociate @relation(fields: [associateId], references: [id], onDelete: Cascade)
+  assignments    StaffingAssignment[]
+
+  @@index([shiftDate, workcenter])
+  @@index([associateId])
+}
+
+model LaborStandard {
+  id                    String  @id @default(cuid())
+  taskType              String  @unique
+  baseMinutes           Int
+  minSkillLevel         String
+  workcenter            String
+  redStoreMultiplier    Float   @default(1.15)
+  yellowStoreMultiplier Float   @default(1.05)
+  newTalentMultiplier   Float   @default(1.2)
+}
+
+model StaffingPlan {
+  id                    String               @id @default(cuid())
+  runId                 String               @unique
+  shiftDate             DateTime
+  storeStatus           StoreStatus          @default(YELLOW)
+  newTalentRatio        Float
+  totalAssignedMinutes  Int
+  totalPlannedMinutes   Int
+  createdAt             DateTime             @default(now())
+  run                   RecommendationRun    @relation(fields: [runId], references: [id], onDelete: Cascade)
+  assignments           StaffingAssignment[]
+  exceptions            StaffingException[]
+
+  @@index([shiftDate])
+}
+
+model StaffingAssignment {
+  id               String         @id @default(cuid())
+  staffingPlanId   String
+  recommendationId String
+  associateId      String
+  shiftId          String
+  taskType         String
+  allocatedMinutes Int
+  startMinute      Int
+  endMinute        Int
+  confidence       Float
+  createdAt        DateTime       @default(now())
+  staffingPlan     StaffingPlan   @relation(fields: [staffingPlanId], references: [id], onDelete: Cascade)
+  recommendation   RecommendationItem @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+  associate        LaborAssociate @relation(fields: [associateId], references: [id], onDelete: Cascade)
+  shift            LaborShift     @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+
+  @@index([staffingPlanId])
+  @@index([associateId])
+  @@index([shiftId])
+}
+
+model StaffingException {
+  id               String       @id @default(cuid())
+  staffingPlanId   String
+  recommendationId String
+  reasonCode       String
+  requiredMinutes  Int
+  missingMinutes   Int
+  createdAt        DateTime     @default(now())
+  staffingPlan     StaffingPlan @relation(fields: [staffingPlanId], references: [id], onDelete: Cascade)
+  recommendation   RecommendationItem @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+
+  @@index([staffingPlanId])
 }
 
 model RecommendationItem {
@@ -145,6 +242,8 @@ model RecommendationItem {
   penaltyBreakdown Json?
   reasonCodes      Json
   explainabilityJson Json
+  staffingAssignments StaffingAssignment[]
+  staffingExceptions  StaffingException[]
   run              RecommendationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
   sku              Sku               @relation(fields: [skuId], references: [id], onDelete: Cascade)
   zone             Zone              @relation(fields: [zoneId], references: [id], onDelete: Cascade)

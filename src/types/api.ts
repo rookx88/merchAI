@@ -28,6 +28,7 @@ export type ComputeRecommendationsRequest = {
   storeId: string;
   preset: WeightPresetName;
   penaltyPreset?: "balanced" | "variety_favoring" | "campaign_favoring";
+  storeStatus?: "GREEN" | "YELLOW" | "RED";
   targetDaysCover: number;
   constraints?: {
     enforceVariety?: boolean;
@@ -56,6 +57,15 @@ export type ComputeRecommendationsResponse = {
     allocations: Array<{ skuCode: string; facings: number; confidenceScore?: number }>;
   }>;
   safety: { violations: number; blockedCandidates: number };
+  staffing?: {
+    staffingPlanId: string;
+    storeStatus: "GREEN" | "YELLOW" | "RED";
+    newTalentRatio: number;
+    totalAssignedMinutes: number;
+    totalPlannedMinutes: number;
+    assignmentCount: number;
+    exceptionCount: number;
+  };
 };
 
 export type SimulateScenariosRequest = {
@@ -84,5 +94,15 @@ export type ReplanRequest = {
   storeId?: string;
   preset?: WeightPresetName;
   targetDaysCover?: number;
+};
+
+export type DecisionOpsConfig = {
+  baseUrl: string;
+  timeoutMs: number;
+  modeMap: {
+    Balanced: "balanced";
+    "Profit Max": "margin";
+    "Brand Max": "availability";
+  };
 };
 

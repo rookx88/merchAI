@@ -1,0 +1,74 @@
+{
+  "schema_version": "v1",
+  "generated_at": "2026-02-24T00:00:00.000Z",
+  "data": {
+    "mode": "balanced",
+    "objectives": {
+      "profit": 0.3,
+      "demand": 0.2,
+      "availability": 0.2,
+      "labor": 0.15,
+      "brand": 0.1,
+      "inventory": 0.05
+    },
+    "summary": {
+      "total_expected_margin_lift": 184.42,
+      "total_labor_minutes_used": 120,
+      "total_units_to_move": 36,
+      "constraints_respected": true,
+      "labor_limit": 240,
+      "capacity_limit": 240,
+      "ranked_count": 5,
+      "selected_count": 2
+    },
+    "ranked_recommendations": [
+      {
+        "sku": "SNK-001",
+        "priority_score": 89.1,
+        "expected_margin_lift": 120.8,
+        "profit_impact_score": 92,
+        "demand_confidence_score": 87,
+        "availability_risk_score": 20,
+        "labor_efficiency_score": 76,
+        "brand_fit_score": 84,
+        "inventory_risk_score": 15,
+        "reasons": ["High margin", "Strong demand confidence"],
+        "tradeoffs": ["Moderate labor requirement"],
+        "units_to_move": 20,
+        "required_labor_minutes": 42
+      }
+    ],
+    "selected_plan": [
+      {
+        "sku": "SNK-001",
+        "priority_score": 89.1,
+        "expected_margin_lift": 120.8,
+        "profit_impact_score": 92,
+        "demand_confidence_score": 87,
+        "availability_risk_score": 20,
+        "labor_efficiency_score": 76,
+        "brand_fit_score": 84,
+        "inventory_risk_score": 15,
+        "reasons": ["High margin", "Strong demand confidence"],
+        "tradeoffs": ["Moderate labor requirement"],
+        "units_to_move": 20,
+        "required_labor_minutes": 42
+      },
+      {
+        "sku": "SNK-002",
+        "priority_score": 81.3,
+        "expected_margin_lift": 63.62,
+        "profit_impact_score": 83,
+        "demand_confidence_score": 79,
+        "availability_risk_score": 28,
+        "labor_efficiency_score": 74,
+        "brand_fit_score": 80,
+        "inventory_risk_score": 20,
+        "reasons": ["Healthy demand", "Inventory available"],
+        "tradeoffs": ["Slightly higher risk"],
+        "units_to_move": 16,
+        "required_labor_minutes": 38
+      }
+    ]
+  }
+}

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Retail Intel Dashboard</title>
+    <style>
+      :root { --bg:#0b1220; --card:#111a2c; --text:#e5edff; --muted:#9fb1cc; --line:#27334d; --high:#16a34a; --medium:#ea580c; --low:#64748b; }
+      * { box-sizing: border-box; }
+      body { margin: 0; color: var(--text); font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: radial-gradient(circle at 10% 5%, #12213a, var(--bg) 40%); }
+      .shell { max-width: 1120px; margin: 0 auto; padding: 22px; }
+      .top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-end; }
+      h1 { margin: 0; }
+      .meta { color: var(--muted); font-size: .95rem; margin-top: 8px; }
+      .toolbar button { border: 0; border-radius: 10px; background: #2563eb; color: #fff; padding: 8px 13px; font-weight: 700; margin-left: 8px; }
+      .secondary { background: #334155; }
+      .section { margin-top: 16px; border:1px solid var(--line); background: linear-gradient(180deg,#101b31,var(--card)); border-radius:12px; padding:12px; }
+      .section h2 { margin: 0 0 12px; font-size:1.1rem; }
+      .cards { display:grid; grid-template-columns: repeat(auto-fit,minmax(280px,1fr)); gap:12px; }
+      .card{ border:1px solid var(--line); border-left:6px solid #64748b; border-radius:12px; padding:12px; background:#0f1830; }
+      .high{ border-left-color:var(--high);} .medium{ border-left-color:var(--medium);} .low{ border-left-color:var(--low);} 
+      .row{ margin: 7px 0; line-height:1.45; }
+      .title{display:flex; justify-content:space-between; align-items:center; }
+      .title h3{ margin:0; font-size:1rem; }
+      .meta-line{ color:var(--muted); font-size:.93rem; }
+      .progress{ margin:10px 0 2px; height:8px; border-radius:999px; background:#1f2a44; overflow:hidden; }
+      .bar-high{height:100%; background:linear-gradient(90deg,#34d399,#16a34a);} .bar-medium{height:100%; background:linear-gradient(90deg,#fcd34d,#f97316);} .bar-low{height:100%; background:linear-gradient(90deg,#94a3b8,#64748b)}
+      .pill{ display:inline-block; border-radius:6px; padding:2px 8px; background:#1e293b; font-size:11px; margin-right:8px; }
+      .empty,.err{ border:1px dashed var(--line); border-radius:12px; padding:14px; color:var(--muted); }
+      .err{background:#2a1020; border-color:#7f1d1d; color:#fecdd3; }
+      .summary{display:flex; gap:8px; flex-wrap:wrap;}
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <div class="top">
+        <div>
+          <h1>Retail Intel Dashboard</h1>
+          <div class="meta">DecisionOps migrated view using retail-intel v1 ranking output.</div>
+        </div>
+        <div class="toolbar">
+          <button onclick="refreshData()">Refresh</button>
+          <button class="secondary" onclick="window.open('/api/prioritize-floor', '_blank')">View API JSON</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>Run summary</h2>
+        <div id="summary" class="summary"></div>
+      </div>
+
+      <div class="section">
+        <h2>Selected plan (feasible set)</h2>
+        <div id="selected" class="cards"></div>
+      </div>
+
+      <div class="section">
+        <h2>Top ranked recommendations</h2>
+        <div id="ranked" class="cards"></div>
+      </div>
+    </div>
+
+    <script>
+      const level = (score) => (score >= 75 ? 'high' : score >= 45 ? 'medium' : 'low');
+      const bar = (score) => (score >= 75 ? 'bar-high' : score >= 45 ? 'bar-medium' : 'bar-low');
+
+      async function refreshData() {
+        const rankedRoot = document.getElementById('ranked');
+        const selectedRoot = document.getElementById('selected');
+        const summaryRoot = document.getElementById('summary');
+        rankedRoot.innerHTML = '<div class="empty">Loading…</div>';
+        selectedRoot.innerHTML = '<div class="empty">Loading…</div>';
+        summaryRoot.innerHTML = '<div class="empty">Loading…</div>';
+
+        try {
+          const res = await fetch('/api/prioritize-floor');
+          if (!res.ok) throw new Error(`Dashboard API failed (${res.status})`);
+          const payload = await res.json();
+          const d = payload?.data;
+          if (!d) throw new Error('Missing payload data');
+
+          summaryRoot.innerHTML = `
+            <span class="pill">mode: ${d.mode}</span>
+            <span class="pill">ranked: ${d.summary.ranked_count}</span>
+            <span class="pill">selected: ${d.summary.selected_count}</span>
+            <span class="pill">margin lift: ${d.summary.total_expected_margin_lift}</span>
+            <span class="pill">labor used: ${Math.round(d.summary.total_labor_minutes_used)}</span>
+            <span class="pill">units to move: ${Math.round(d.summary.total_units_to_move)}</span>
+          `;
+
+          const toCard = (r) => {
+            const score = Number(r.priority_score || 0);
+            const cls = level(score);
+            return `<div class="card ${cls}">
+              <div class="title"><h3>${r.sku}</h3><span class="pill">${score.toFixed(1)}/100</span></div>
+              <div class="meta-line">Margin lift: ${r.expected_margin_lift.toFixed(2)} | Labor: ${r.required_labor_minutes.toFixed(1)}m | Units: ${Math.round(r.units_to_move)}</div>
+              <div class="row">Reasons: ${r.reasons.join(' • ')}</div>
+              <div class="row meta-line">Tradeoff: ${r.tradeoffs[0]}</div>
+              <div class="progress"><span class="${bar(score)}" style="width:${Math.max(0,Math.min(100,score))}%;"></span></div>
+            </div>`;
+          };
+
+          const selected = d.selected_plan || [];
+          const ranked = d.ranked_recommendations || [];
+
+          selectedRoot.innerHTML = selected.length ? selected.slice(0, 12).map(toCard).join('') : '<div class="empty">No selected plan rows.</div>';
+          rankedRoot.innerHTML = ranked.length ? ranked.slice(0, 12).map(toCard).join('') : '<div class="empty">No ranked rows.</div>';
+        } catch (e) {
+          const msg = e?.message || 'Error loading dashboard';
+          rankedRoot.innerHTML = `<div class="empty err">${msg}</div>`;
+          selectedRoot.innerHTML = `<div class="empty err">${msg}</div>`;
+          summaryRoot.innerHTML = `<div class="empty err">${msg}</div>`;
+        }
+      }
+
+      refreshData();
+      setInterval(refreshData, 30000);
+    </script>
+  </body>
+</html>

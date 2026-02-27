@@ -1,0 +1,26 @@
+{
+  "name": "decision-ops",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DecisionOps retail-intel v1 deterministic CLI and dashboard.",
+  "type": "module",
+  "scripts": {
+    "start": "node dist/cli/index.js",
+    "dev": "tsx watch src/cli/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "retail-intel": "tsx src/cli/index.ts",
+    "test": "tsx --test",
+    "dashboard": "tsx src/cli/dashboard.ts"
+  },
+  "dependencies": {
+    "commander": "^12.1.0",
+    "csv-parse": "^5.5.3",
+    "merchai": "file:..",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^25.3.1",
+    "tsx": "^4.7.2",
+    "typescript": "^5.5.4"
+  }
+}

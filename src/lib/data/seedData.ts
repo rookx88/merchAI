@@ -126,3 +126,14 @@ export const PRESETS: Record<
   "Brand Max": { wSellthrough: 0.25, wProfit: 0.2, wBrand: 0.45, wInventoryPressure: 0.1 },
 };
 
+export const LABOR_STANDARDS = [
+  { taskType: "ENDCAP_STOCK_AND_SCAN", baseMinutes: 10, minSkillLevel: "L1", workcenter: "STOCKING" },
+  { taskType: "FRONT_TABLE_RECOVERY_AND_SCAN", baseMinutes: 8, minSkillLevel: "L1", workcenter: "SALESFLOOR" },
+  { taskType: "FEATURE_WALL_BRAND_SCAN", baseMinutes: 7, minSkillLevel: "L2", workcenter: "SALESFLOOR" },
+  { taskType: "AISLE_REPLENISHMENT", baseMinutes: 6, minSkillLevel: "L1", workcenter: "STOCKING" },
+  { taskType: "PULL_AND_STAGE", baseMinutes: 6, minSkillLevel: "L1", workcenter: "TRAILER" },
+  { taskType: "TRAILER_CASE_PROCESS", baseMinutes: 2, minSkillLevel: "L1", workcenter: "TRAILER" },
+  { taskType: "COMPLIANCE_AUDIT", baseMinutes: 12, minSkillLevel: "L2", workcenter: "SALESFLOOR" },
+  { taskType: "FLOOR_SET_COMPLEX", baseMinutes: 15, minSkillLevel: "L3", workcenter: "SALESFLOOR" },
+] as const;
+

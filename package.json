@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:decision-ops": "npm --prefix decision-ops run dashboard",
+    "dev:all": "bash -lc \"npm run dev:decision-ops & npm run dev\"",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

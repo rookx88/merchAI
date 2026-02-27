@@ -1,10 +1,27 @@
 import "dotenv/config";
 import { PrismaClient } from "../src/generated/prisma/client";
-import { PRESETS, SKU_SEED, ZONE_RULES, ZONES } from "../src/lib/data/seedData";
+import { LABOR_STANDARDS, PRESETS, SKU_SEED, ZONE_RULES, ZONES } from "../src/lib/data/seedData";
 
 const prisma = new PrismaClient();
 
+function minutes(hour: number, minute = 0) {
+  return hour * 60 + minute;
+}
+
+function buildShiftTemplate(index: number) {
+  if (index < 25) return { startMinute: minutes(5), endMinute: minutes(13, 30), workcenter: "TRAILER" };
+  if (index < 55) return { startMinute: minutes(7), endMinute: minutes(15, 30), workcenter: "STOCKING" };
+  if (index < 80) return { startMinute: minutes(10), endMinute: minutes(18, 30), workcenter: "SALESFLOOR" };
+  return { startMinute: minutes(13), endMinute: minutes(22), workcenter: "FRONT_END" };
+}
+
 async function main() {
+  await prisma.staffingAssignment.deleteMany();
+  await prisma.staffingException.deleteMany();
+  await prisma.staffingPlan.deleteMany();
+  await prisma.laborShift.deleteMany();
+  await prisma.laborAssociate.deleteMany();
+  await prisma.laborStandard.deleteMany();
   await prisma.approval.deleteMany();
   await prisma.alert.deleteMany();
   await prisma.executionFeedback.deleteMany();
@@ -55,6 +72,48 @@ async function main() {
       data: {
         presetName,
         ...weights,
+      },
+    });
+  }
+
+  await prisma.laborStandard.createMany({
+    data: LABOR_STANDARDS.map((standard) => ({
+      taskType: standard.taskType,
+      baseMinutes: standard.baseMinutes,
+      minSkillLevel: standard.minSkillLevel,
+      workcenter: standard.workcenter,
+      redStoreMultiplier: 1.15,
+      yellowStoreMultiplier: 1.05,
+      newTalentMultiplier: 1.2,
+    })),
+  });
+
+  const shiftDate = new Date();
+  shiftDate.setHours(0, 0, 0, 0);
+  for (let index = 0; index < 100; index += 1) {
+    const associateCode = `ASSOC-${String(index + 1).padStart(3, "0")}`;
+    const level = index < 35 ? "L1" : index < 75 ? "L2" : "L3";
+    const role = index < 25 ? "Trailer Specialist" : index < 55 ? "Stocking Associate" : index < 85 ? "Merch Associate" : "Front End";
+    const shift = buildShiftTemplate(index);
+    const associate = await prisma.laborAssociate.create({
+      data: {
+        associateCode,
+        name: `Associate ${index + 1}`,
+        role,
+        workcenter: shift.workcenter,
+        skillLevel: level,
+      },
+    });
+
+    await prisma.laborShift.create({
+      data: {
+        associateId: associate.id,
+        shiftDate,
+        startMinute: shift.startMinute,
+        endMinute: shift.endMinute,
+        breakMinutes: 30,
+        workcenter: shift.workcenter,
+        isNewTalent: index % 5 === 0,
       },
     });
   }
@@ -112,7 +171,7 @@ async function main() {
 main()
   .then(async () => {
     await prisma.$disconnect();
-    console.log(`Seeded ${SKU_SEED.length} SKUs across ${ZONES.length} zones.`);
+    console.log(`Seeded ${SKU_SEED.length} SKUs, ${ZONES.length} zones, and 100 labor shifts.`);
   })
   .catch(async (error) => {
     console.error(error);
