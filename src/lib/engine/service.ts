@@ -224,9 +224,9 @@ export async function computeRecommendations(params: {
     },
   });
 
-  for (const item of optimization.items) {
-    await prisma.recommendationItem.create({
-      data: {
+  if (optimization.items.length > 0) {
+    await prisma.recommendationItem.createMany({
+      data: optimization.items.map((item) => ({
         runId: run.id,
         skuId: item.skuId,
         zoneId: item.zoneId,
@@ -238,7 +238,7 @@ export async function computeRecommendations(params: {
         penaltyBreakdown: item.penaltyBreakdown,
         reasonCodes: item.reasonCodes,
         explainabilityJson: item.explainability,
-      },
+      })),
     });
   }
 
@@ -392,24 +392,26 @@ export async function replanFromFeedback(params: {
   const limits = deriveDecisionOpsLimits(adjustedSkus, adjustedZones, params.targetDaysCover);
   const baseStore = buildDecisionOpsStoreInput(params.storeId, adjustedSkus);
 
-  const altAResponse = await callDecisionOpsPrioritize({
-    store: baseStore,
-    mode,
-    laborLimit: limits.laborLimit,
-    capacityLimit: limits.capacityLimit,
-  });
-  const altBResponse = await callDecisionOpsPrioritize({
-    store: baseStore,
-    mode: "labor",
-    laborLimit: Math.max(60, Math.round(limits.laborLimit * 0.85)),
-    capacityLimit: limits.capacityLimit,
-  });
-  const altCResponse = await callDecisionOpsPrioritize({
-    store: baseStore,
-    mode: "availability",
-    laborLimit: limits.laborLimit,
-    capacityLimit: Math.max(40, Math.round(limits.capacityLimit * 0.8)),
-  });
+  const [altAResponse, altBResponse, altCResponse] = await Promise.all([
+    callDecisionOpsPrioritize({
+      store: baseStore,
+      mode,
+      laborLimit: limits.laborLimit,
+      capacityLimit: limits.capacityLimit,
+    }),
+    callDecisionOpsPrioritize({
+      store: baseStore,
+      mode: "labor",
+      laborLimit: Math.max(60, Math.round(limits.laborLimit * 0.85)),
+      capacityLimit: limits.capacityLimit,
+    }),
+    callDecisionOpsPrioritize({
+      store: baseStore,
+      mode: "availability",
+      laborLimit: limits.laborLimit,
+      capacityLimit: Math.max(40, Math.round(limits.capacityLimit * 0.8)),
+    }),
+  ]);
 
   const altA = mapDecisionOpsToCandidates({
     data: altAResponse,
@@ -454,4 +456,3 @@ export async function replanFromFeedback(params: {
     },
   };
 }
-
